@@ -8,7 +8,7 @@ Registro de las decisiones tomadas a partir del análisis hecho en `notebooks/pe
 - **Advertencia:** el registro pasa a Silver marcado y aparece en el reporte de calidad.
 - **Informativa:** solo se mide y se reporta.
 
-Umbral por dataset: si más del 5% de las filas de un archivo va a cuarentena, la ejecución se detiene, porque eso indica un problema en la fuente y no registros sueltos. Con los datos actuales ningún archivo pasa del 1%. El umbral es un parámetro.
+Umbral por dataset: si más del 5% de las filas de un archivo va a cuarentena, la ejecución se detiene, porque eso indica un problema en la fuente y no registros sueltos.
 
 ## Supuestos generales
 

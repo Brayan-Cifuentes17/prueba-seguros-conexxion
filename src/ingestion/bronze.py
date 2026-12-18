@@ -1,3 +1,4 @@
+"""Ingesta Bronze: copia fiel de los archivos, como texto, más columnas de metadatos (prefijo _)."""
 from datetime import date
 
 from pyspark.sql import DataFrame, SparkSession
@@ -15,6 +16,8 @@ def leer_csv(spark: SparkSession, ruta: str, separador: str = ";") -> DataFrame:
     return (spark.read
             .option("header", True)
             .option("sep", separador)
+            .option("quote", '"')
+            .option("escape", '"')
             .option("inferSchema", False)
             .option("encoding", "UTF-8")
             .csv(ruta)
