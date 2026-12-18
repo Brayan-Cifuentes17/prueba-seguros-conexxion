@@ -1,0 +1,32 @@
+{
+  "clientes": {
+    "archivo": "clientes.csv",
+    "clave": "cliente_id",
+    "columnas": ["cliente_id", "tipo_documento", "numero_documento", "fecha_nacimiento", "ciudad",
+                 "segmento", "correo", "telefono", "fecha_actualizacion", "origen"]
+  },
+  "polizas": {
+    "archivo": "polizas.csv",
+    "clave": "poliza_id",
+    "columnas": ["poliza_id", "cliente_id", "producto", "sucursal", "fecha_inicio_vigencia",
+                 "fecha_fin_vigencia", "estado", "prima", "moneda", "canal", "fecha_actualizacion", "origen"]
+  },
+  "recaudos": {
+    "archivo": "recaudos.csv",
+    "clave": "recaudo_id",
+    "columnas": ["recaudo_id", "poliza_id", "fecha_pago", "valor", "medio_pago", "estado_transaccion",
+                 "referencia_bancaria", "fecha_ingesta", "origen"]
+  },
+  "siniestros": {
+    "archivo": "siniestros.csv",
+    "clave": "siniestro_id",
+    "columnas": ["siniestro_id", "poliza_id", "fecha_ocurrencia", "fecha_aviso", "tipo_siniestro", "estado",
+                 "valor_pagado", "valor_reserva", "ciudad_ocurrencia", "fecha_actualizacion", "origen"]
+  },
+  "movimientos": {
+    "archivo": "movimientos.csv",
+    "clave": "evento_id",
+    "columnas": ["evento_id", "entidad", "id_entidad", "tipo_evento", "fecha_evento", "fecha_ingesta",
+                 "payload", "secuencia", "origen"]
+  }
+}
