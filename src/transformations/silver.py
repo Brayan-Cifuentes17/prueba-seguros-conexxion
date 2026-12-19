@@ -20,6 +20,7 @@ ESTADOS_VALIDOS = {
     "CLIENTE": ["Vigente", "Cerrado"],
 }
 
+
 def leer_bronze(spark: SparkSession, cfg: Config, dataset: str) -> DataFrame:
     return (spark.table(cfg.tabla(f"bronze_{dataset}"))
                  .filter(F.col("_fecha_corte") == F.lit(cfg.fecha_corte.isoformat()).cast("date")))
@@ -268,7 +269,9 @@ def procesar_silver(spark: SparkSession, cfg: Config, dataset: str, logger) -> d
         filas_leidas = leer_bronze(spark, cfg, dataset).count()
         evaluado = evaluar(df, reglas)
 
-        escribir_por_corte(metricas(evaluado, reglas, dataset, cfg), cfg.tabla("calidad_resultados"), dataset, cfg)
+
+        metricas(evaluado, reglas, dataset, cfg).write.format("delta").mode("append") \
+            .option("mergeSchema", "true").saveAsTable(cfg.tabla("calidad_resultados"))
         escribir_por_corte(registros_cuarentena(evaluado, dataset, clave, cfg), cfg.tabla("cuarentena"), dataset, cfg)
 
         total = evaluado.count()
