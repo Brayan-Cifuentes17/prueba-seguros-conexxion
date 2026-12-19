@@ -12,15 +12,17 @@ class FuenteNoDisponible(Exception):
 def revisar_archivo(spark: SparkSession, ruta: str, columnas: list[str]) -> str | None:
     try:
         df = leer_csv(spark, ruta)
+        recibidas = [c for c in df.columns if not c.startswith("_")]
+        sin_filas = df.limit(1).count() == 0
     except Exception as error:
-        if "PATH_NOT_FOUND" in str(error) or "does not exist" in str(error):
-            return "el archivo no existe"
-        return f"no se pudo leer: {error}"
-    recibidas = [c for c in df.columns if not c.startswith("_")]
+        texto = str(error)
+        if any(marca in texto for marca in ("PATH_NOT_FOUND", "UC_VOLUME_NOT_FOUND", "does not exist")):
+            return "el archivo o el volumen no existe"
+        return f"no se pudo leer: {texto[:300]}"
     faltantes = sorted(set(columnas) - set(recibidas))
     if faltantes:
         return f"faltan columnas {faltantes}"
-    if df.limit(1).count() == 0:
+    if sin_filas:
         return "el archivo no tiene filas"
     return None
 
