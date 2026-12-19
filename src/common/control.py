@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from delta.tables import DeltaTable
 from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
 from src.common.config import Config
@@ -61,3 +62,13 @@ def actualizar_checkpoint(spark: SparkSession, cfg: Config, dataset: str, contra
         .whenMatchedUpdateAll()
         .whenNotMatchedInsertAll()
         .execute())
+
+
+def corte_publicado(spark: SparkSession, cfg: Config) -> bool:
+    tabla = cfg.tabla("ctl_ejecuciones")
+    if not spark.catalog.tableExists(tabla):
+        return False
+    return (spark.table(tabla)
+            .filter((F.col("capa") == "publicacion") & (F.col("estado") == "EXITOSO")
+                    & (F.col("fecha_corte") == F.lit(cfg.fecha_corte)))
+            .limit(1).count() > 0)
