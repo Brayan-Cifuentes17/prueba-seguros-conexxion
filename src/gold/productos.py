@@ -95,11 +95,7 @@ def poliza_360(spark: SparkSession, cfg: Config) -> DataFrame:
 
 # gold_siniestralidad_mensual
 def siniestralidad_mensual(spark: SparkSession, cfg: Config) -> DataFrame:
-    """Una fila por mes x producto x sucursal, con exposición, prima devengada y costo incurrido.
-
-    Prima devengada del mes = prima x días de vigencia dentro del mes / días totales de vigencia (S6).
-    Los siniestros se asignan al mes de ocurrencia. Solo el costo dentro de vigencia entra en la razón.
-    """
+    
     corte = _corte(cfg)
     polizas = _silver(spark, cfg, "polizas").select(
         "poliza_id", "producto", "sucursal", "prima", "fecha_inicio_vigencia", "fecha_fin_vigencia")
