@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [dll]
+  push:
+    branches: [feature/data-engineering]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m py_compile $(git ls-files 'src/*.py')
+      - run: pytest tests -v
