@@ -60,10 +60,9 @@ PARAMETROS = {
 
 
 def config_desde_widgets(dbutils) -> Config:
-       for nombre, valor in PARAMETROS.items():
+    for nombre, valor in PARAMETROS.items():
         dbutils.widgets.text(nombre, valor)
     return construir_config(**{nombre: dbutils.widgets.get(nombre) for nombre in PARAMETROS})
-
 
 def cargar_contratos(ruta: str | None = None, solo_activos: bool = True) -> dict:
     if ruta is None:
