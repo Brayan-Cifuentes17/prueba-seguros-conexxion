@@ -1,4 +1,6 @@
 # Prueba técnica Ingeniero de Datos: pólizas y siniestros
+**Autor:** Brayan Alejandro Cifuentes Quiroga 
+**Proceso:** Prueba Técnica - Ingeniero de Datos - Conexxión SURA ·  diciembre de 2026
 
 Pipeline en Databricks que integra cinco fuentes de una aseguradora (clientes, pólizas, recaudos, siniestros y movimientos), separa los registros con problemas y publica tres productos validados: la vista 360 de cada póliza, la siniestralidad mensual y la calidad del pipeline.
 
