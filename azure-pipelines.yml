@@ -1,0 +1,38 @@
+# Alternativa a .github/workflows/ci.yml para equipos que trabajan con Azure DevOps.
+# Corre la misma validación: compila src/ y ejecuta los tests en cada PR hacia dll.
+trigger:
+  branches:
+    include: [feature/*]
+
+pr:
+  branches:
+    include: [dll]
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - task: UsePythonVersion@0
+    inputs:
+      versionSpec: "3.11"
+
+  - task: JavaToolInstaller@0
+    inputs:
+      versionSpec: "17"
+      jdkArchitectureOption: x64
+      jdkSourceOption: PreInstalled
+
+  - script: pip install -r requirements-dev.txt
+    displayName: Instalar dependencias
+
+  - script: python -m py_compile $(git ls-files 'src/*.py')
+    displayName: Compilar src
+
+  - script: pytest tests -v --junitxml=resultados-tests.xml
+    displayName: Correr tests
+
+  - task: PublishTestResults@2
+    condition: always()
+    inputs:
+      testResultsFiles: resultados-tests.xml
+      testRunTitle: Tests del pipeline de seguros

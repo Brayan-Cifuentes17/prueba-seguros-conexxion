@@ -1,0 +1,11 @@
+data/
+*.csv
+*.parquet
+checkpoints/
+_checkpoint*/
+.env
+*.secret
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+.venv/
