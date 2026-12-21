@@ -52,6 +52,57 @@ El código está en `src/` (módulos reutilizables y probados) y los notebooks s
 
 Los supuestos y decisiones de detalle  están en `docs/supuestos_y_decisiones.md`.
 
+### Diseño físico y convención de nombres
+
+| Tema | Decisión | Por qué |
+| --- | --- | --- |
+| Formato | Delta Lake en todas las capas | Transacciones ACID, control de esquema, `replaceWhere` para reprocesar un corte y *time travel* para revertir |
+| Tablas administradas o externas | Administradas por Unity Catalog | El enunciado fija `workspace.default` y en este workspace las tablas quedaron administradas por Unity Catalog, que gestiona el almacenamiento, los permisos y la optimización. En el entorno corporativo serían externas sobre ADLS, para controlar la cuenta de almacenamiento, la retención y el aislamiento por ambiente |
+| Particionamiento | Sin particiones físicas | El volumen es pequeño. Particionar tablas pequeñas crea muchos archivos diminutos y empeora las lecturas |
+| Estrategia de escritura | `overwrite` con `replaceWhere` por corte en todas las capas; `append` en `calidad_resultados` y `ctl_ejecuciones`, que son historia; `MERGE` en `ctl_ingestas` | Idempotencia: repetir un corte reemplaza solo ese corte. La historia de calidad y de ejecuciones nunca se reescribe |
+
+**Convención de nombres.**
+
+| Prefijo | Uso | Ejemplo |
+| --- | --- | --- |
+| `bronze_<fuente>` | Copia fiel de una fuente | `bronze_polizas` |
+| `silver_<fuente>` | Fuente limpia y validada | `silver_siniestros` |
+| `gold_<producto>` | Producto de datos para el negocio | `gold_poliza_360` |
+| `vw_<producto>` | Vista publicada del producto | `vw_poliza_360` |
+| `ctl_<tema>` | Tabla de control del pipeline | `ctl_ejecuciones` |
+| `fn_<propósito>` | Función de Unity Catalog | `fn_mascara_correo` |
+| `_<columna>` | Columna técnica agregada por el pipeline | `_run_id`, `_hash_fila` |
+
+
+Las columnas de negocio conservan el nombre de la fuente, en minúscula y con guion bajo; los pocos renombres (por ejemplo `estado` a `estado_reportado`) están en el contrato de datos.
+
+### Modelo de los productos Gold
+
+| Producto | Granularidad | Clave | Dimensiones | Métricas |
+| --- | --- | --- | --- | --- |
+| `gold_poliza_360` | Una fila por póliza y corte | `poliza_id` + `_fecha_corte` | Cliente (segmento, ciudad), producto, sucursal, canal | Prima emitida, recaudada y pendiente; pagos aplicados y no aplicados; siniestros y costo dentro y fuera de vigencia; días para vencer |
+| `gold_siniestralidad_mensual` | Una fila por mes, producto, sucursal y corte | `mes` + `producto` + `sucursal` + `_fecha_corte` | Mes, producto, sucursal | Pólizas expuestas, prima devengada, siniestros, costo incurrido, razón de siniestralidad, costo fuera de vigencia |
+| `gold_calidad_pipeline` | Una fila por dataset, regla y ejecución | `dataset` + `regla_id` + `run_id` | Dataset, regla, dimensión, severidad | Evaluados, fallidos, porcentaje de falla, resultado frente al umbral |
+
+**Dimensiones conformadas.** Producto y sucursal se escriben igual en los dos productos de negocio, y el mes es la dimensión de tiempo de la siniestralidad, así que se pueden cruzar sin transformar. El cliente se conforma por `cliente_id`; si no existe, aparece como "No identificado" en lugar de perder la póliza.
+
+**Vigencias.** El estado de cada póliza se calcula en la fecha de corte a partir de sus fechas (Futura, Vigente, Vencida), salvo Cancelada y Renovada, que se respetan porque no se deducen de las fechas. Una póliza aporta prima devengada solo por los días cubiertos en cada mes, hasta la fecha de corte. Un siniestro cuenta en la razón solo si ocurrió dentro de la vigencia.
+
+
+### Cómo se trató cada situación intencional de los datos
+
+| Situación (punto 5.1) | Tratamiento |
+| --- | --- |
+| Duplicados exactos y por clave de negocio | Deduplicación determinística (D1, D2) y copias con otro id a cuarentena (D3, D4) |
+| Fechas con formatos distintos | Detección por expresión regular y conversión a DATE (D7, S3) |
+| Nulos en campos obligatorios | Bloqueo si impide el cálculo (D16, D17); advertencia si no (D6, D14, D15) |
+| Cambios de esquema entre archivos | Contrato: columna faltante detiene la carga; columna nueva se acepta con advertencia (`mergeSchema`) |
+| Movimientos tardíos | Se procesan y se miden (D20); el corte se puede reprocesar |
+| Pólizas sin cliente y siniestros sin póliza | Póliza: advertencia con cliente "No identificado" (D12). Siniestro: cuarentena (D13) |
+| Valores monetarios negativos | Cuarentena (D8, D9, D10) |
+| Registros que llegan de nuevo en una reejecución | `replaceWhere` por corte: reemplaza, no duplica |
+| Actualizaciones con la misma marca temporal | Desempate por fecha de ingesta y luego por `_hash_fila`, siempre el mismo resultado (D2) |
+
 ## 4. Orquestación
 
 ### En el entorno corporativo
@@ -115,6 +166,7 @@ El enunciado pide la implementación dentro de Databricks, así que el Job `pl_s
 | 289655780334240 | corte 2026-08-31, reproceso | 7 tareas exitosas en unos 3,5 minutos |
 | 740685689489965 | corte 2026-08-31, normal | Se detiene en la condición: "corte ya publicado" |
 | 11527609840595 | corte 2026-07-31, ruta inexistente | Falla en ingesta tras 2 reintentos, con el archivo y la ruta en el mensaje; las demás tareas no corren |
+| 229643610107400 | corte 2026-08-31, reproceso (corrida final del 20 de diciembre) | 7 tareas exitosas; última ejecución publicada |
 
 ![Corridas del Job](evidencias/04_job_corridas.png)
 *Las tres corridas de evidencia: completa, omitida por idempotencia y con error controlado.*
