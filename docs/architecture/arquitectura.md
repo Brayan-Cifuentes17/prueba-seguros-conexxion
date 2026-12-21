@@ -23,8 +23,6 @@ La prueba se implementó en un solo ambiente de Databricks Free Edition, con PyS
 
 ## 2. Flujo implementado
 
-![Flujo Implementado](pl_flujo.jpg)
-
 | Capa | Tablas | Qué hace |
 | --- | --- | --- |
 | Bronze | `bronze_clientes`, `bronze_polizas`, `bronze_recaudos`, `bronze_siniestros`, `bronze_movimientos` | Guarda cada archivo tal cual, todo como texto, con `_archivo_origen`, `_fecha_ingesta`, `_run_id`, `_fecha_corte` y `_hash_fila` |
@@ -35,6 +33,8 @@ La prueba se implementó en un solo ambiente de Databricks Free Edition, con PyS
 | Control | `ctl_ingestas`, `ctl_ejecuciones` | Configuración, último corte exitoso y bitácora de cada etapa |
 
 El código está en `src/` (módulos reutilizables y probados) y los notebooks solo leen parámetros y llaman funciones. La logica se puede reutilizar para otro dominio cambiando contratos y reglas.
+![Objetos en Unity Catalog](evidencias/01_catalogo.png)
+*Tablas, vistas y funciones de máscara en `workspace.default`.*
 
 ## 3. Decisiones principales
 
@@ -102,6 +102,11 @@ El enunciado pide la implementación dentro de Databricks, así que el Job `pl_s
 **Recuperación.** Si falla una tarea, las siguientes no corren y las vistas siguen en el último corte bueno. Se corrige la causa y se usa *Repair run*, que vuelve a correr solo las tareas fallidas con el mismo `run_id`. Como todo es idempotente, repetir una etapa no duplica nada.
 
 **Backfill.** Se lanza el Job con `fecha_corte` de cada mes pendiente y `modo = reproceso`, uno a la vez. Hoy los archivos se leen de una ruta fija; para un backfill real cada corte debe tener su carpeta (`entrada/2026-08-31/…`), como en la opción B.
+![Tareas del Job](evidencias/02_job_tareas.png)
+*Job `pl_seguros_mensual`: 7 tareas con dependencias explícitas y una condición que evita reprocesar un corte ya publicado.*
+
+![Programación del Job](evidencias/03_job_programacion.png)
+*Programado el día 5 de cada mes a las 6:00 a. m., hora Colombia.*
 
 **Evidencias del 19 de diciembre de 2026.**
 
@@ -110,6 +115,12 @@ El enunciado pide la implementación dentro de Databricks, así que el Job `pl_s
 | 289655780334240 | corte 2026-08-31, reproceso | 7 tareas exitosas en unos 3,5 minutos |
 | 740685689489965 | corte 2026-08-31, normal | Se detiene en la condición: "corte ya publicado" |
 | 11527609840595 | corte 2026-07-31, ruta inexistente | Falla en ingesta tras 2 reintentos, con el archivo y la ruta en el mensaje; las demás tareas no corren |
+
+![Corridas del Job](evidencias/04_job_corridas.png)
+*Las tres corridas de evidencia: completa, omitida por idempotencia y con error controlado.*
+
+![Error controlado](evidencias/05_job_error.png)
+*La ingesta falla con la ruta y el archivo en el mensaje, reintenta dos veces y las tareas siguientes no corren.*
 
 ### Control de ingestas y checkpoint de cada fuente
 
@@ -150,6 +161,8 @@ El checkpoint solo avanza cuando la carga termina bien. Si falla, se queda donde
 Una alerta diaria revisa la tabla y avisa las fuentes en estado `ATRASADA`. Así el problema se ve antes de que lo note el negocio.
 
 **En la prueba.** `ctl_ingestas` ya guarda por fuente el archivo, el tipo de carga, si está activa, el último corte exitoso, el último `run_id` y la fecha de actualización, y solo se actualiza cuando la carga de Bronze termina bien. La vista `vw_estado_ingestas` agrega los días sin cargar y el estado con la regla mensual, porque las cinco fuentes de la prueba son mensuales y full. 
+![Estado de las fuentes](evidencias/06_estado_ingestas.png)
+*`vw_estado_ingestas` detecta que las cinco fuentes no tienen el corte de noviembre y las marca como atrasadas.*
 
 ## 5. Gobierno y catálogo
 
@@ -189,6 +202,9 @@ Implementado en `src/common/gobierno.py` y aplicado con el notebook `08_gobierno
 Documento, correo, teléfono y fecha de nacimiento tienen etiqueta `pii` y máscara en `bronze_clientes` y `silver_clientes`: se ven como `****0545`, `c***@ejemplo.com`, `*******325` y solo el año de nacimiento. El JSON de los clientes en cuarentena también se oculta. Gold no lleva datos personales. Cada tabla tiene comentario y etiquetas de capa, dominio, propietario y sensibilidad. Las máscaras se probaron con el Job corriendo encima: las escrituras siguen funcionando.
 
 No hay credenciales en el código ni en el repositorio. El `.gitignore` excluye `.env`, `*.secret`, datos y checkpoints, y la conexión con GitHub usa la app de Databricks.
+![Datos personales enmascarados](evidencias/07_mascaras.png)
+*`silver_clientes` vista por un usuario fuera del frupo 'datos sensibles'`.*
+
 
 ## 6. Observabilidad
 
@@ -217,6 +233,18 @@ No hay credenciales en el código ni en el repositorio. El `.gitignore` excluye 
 | ¿De dónde viene un dato? | Linaje de Unity Catalog y las columnas `_archivo_origen`, `_run_id`, `_hash_fila` |
 
 Cada línea de log lleva el `run_id`, y los errores dicen dataset, ruta, corte y motivo. Las alertas llegan por correo. Las consultas de las seis preguntas de negocio y la trazabilidad de un registro están en `notebooks/06_preguntas_negocio`.
+
+![Bitácora de una ejecución](evidencias/10_bitacora.png)
+*Todas las etapas de una ejecución con el mismo `run_id`, las filas procesadas y la hora de fin.*
+
+![Cuarentena](evidencias/11_cuarentena.png)
+*Registros apartados con su regla, el registro original y la ejecución que los apartó.*
+
+![Reconciliación](evidencias/12_reconciliacion.png)
+*Los 10 controles de conteo y montos cuadran entre capas.*
+
+![Trazabilidad de un registro](evidencias/13_trazabilidad.png)
+*La póliza POL0001477 conserva la misma huella `_hash_fila` en Bronze y Silver y el mismo `run_id` hasta la vista publicada.*
 
 ## 7. Ambientes y promoción
 
@@ -266,6 +294,10 @@ Ningún cambio sube de ambiente sin aprobación de pares y sin evidencia de que 
 
 **Lo implementado hoy** es la integración continua: GitHub Actions compila `src/` y corre los 23 tests en cada push a `feature/data-engineering` y en cada PR hacia `dll`. Los mismos tests corren en Databricks con `notebooks/07_tests`.
 
+![CI en GitHub Actions](evidencias/14_ci_github.png)
+![Tests en Databricks](evidencias/15_tests_databricks.png)
+*Los mismos 23 tests corren en GitHub Actions en cada push y PR, y dentro de Databricks.*
+
 ## 8. Carga incremental (diseño)
 
 Hoy cada fuente llega completa por corte (`tipo_carga: "full"`). La tabla de control de la sección 4 ya contempla el tipo delta. Para fuentes grandes el contrato agregaría `tipo_carga: "delta"` y `columna_watermark` (por ejemplo `fecha_actualizacion`), y `ctl_ingestas` guardaría `ultimo_watermark o checkpoint`. Bronze leería solo lo posterior a esa marca y Silver haría `MERGE` por llave, quedándose con la versión más reciente con la misma regla de desempate que ya usa la deduplicación. 
@@ -296,13 +328,44 @@ Free Edition permite Auto Loader con `availableNow` sobre volúmenes, pero no co
 | Tema | Cómo se resuelve |
 | --- | --- |
 | Datos autorizados | El asistente (Genie en Databricks) solo ve las vistas `vw_`. No ve Bronze, Silver ni cuarentena |
-| Semántica y metadatos | Comentarios en tablas y columnas, el diccionario de `docs/contratos_datos.md`, definiciones de negocio (prima devengada, costo incurrido, razón de siniestralidad) y las seis preguntas de negocio como consultas de ejemplo |
+| Semántica y metadatos | Comentarios en tablas y columnas, el diccionario de `docs/data_contract.md`, definiciones de negocio (prima devengada, costo incurrido, razón de siniestralidad) y las seis preguntas de negocio como consultas de ejemplo |
 | Control de acceso | Genie consulta con la identidad de quien pregunta, así que aplican los mismos permisos de Unity Catalog |
 | Datos sensibles | Gold no tiene datos personales y las máscaras aplican también a lo que consulta el asistente |
 | Frescura y trazabilidad | Cada vista lleva `_fecha_corte` y `_run_id`. El asistente debe indicar el corte de la respuesta, y con el `run_id` se llega a la ejecución que produjo el dato |
 | Datos no certificados | Solo se exponen vistas publicadas, que existen después de pasar la reconciliación. Un corte sin validar nunca llega al asistente |
 | Auditoría y costos | Cada pregunta y la consulta SQL que generó quedan registradas; `system.access.audit` y `system.billing.usage` permiten revisar uso y costo por usuario |
 
+Esto no quedó solo como diseño: se montó un espacio de Genie sobre las cuatro vistas publicadas (ver *Valor agregado*). Ante una pregunta por datos personales, responde que no tiene esa información:
+
+![Genie y datos sensibles](evidencias/20_genie_datos_sensibles.png)
+
+## Valor agregado
+
+Además de lo que pide el enunciado, se construyó lo siguiente:
+
+| Qué | Para qué |
+| --- | --- |
+| Dashboard ejecutivo | Indicadores del corte, siniestralidad por mes y producto, calidad y estado de las fuentes, en una sola pantalla |
+| Asistente con Genie | Preguntas en español sobre las vistas publicadas, con definiciones de negocio y control de datos sensibles |
+| Verificación de fuentes antes de cargar | El Job se detiene al inicio, con un mensaje claro, si falta un archivo o una columna |
+| Publicación con vistas | El negocio nunca ve una corrida a medias |
+| Reconciliación de montos, no solo de conteos | Detecta joins que duplican o pierden valor |
+| Estado de las fuentes (`vw_estado_ingestas`) | Muestra qué fuente está atrasada y cuántos días lleva sin cargar |
+| Trazabilidad de un registro y de un lote | Lleva cualquier dato publicado hasta su archivo y su ejecución |
+| Gobierno como código (`src/common/gobierno.py`) | Comentarios, etiquetas, máscaras y permisos repetibles en cada ambiente |
+| CI en GitHub Actions y alternativa en Azure DevOps | Los tests corren solos en cada cambio, en cualquiera de las dos plataformas |
+
+### Dashboard ejecutivo
+
+Construido sobre las vistas `vw_`, así que solo muestra datos validados y respeta los permisos de Unity Catalog.
+
+![Dashboard ejecutivo](evidencias/16_dashboard.png)
+
+### Asistente conversacional con Genie
+
+El espacio ve solo las cuatro vistas publicadas. Tiene instrucciones con las definiciones de negocio (prima devengada, costo incurrido, cómo calcular la razón sin promediar), consultas SQL de ejemplo y la regla de no responder sobre datos personales.
+
+![Respuesta de Genie](evidencias/17_genie_respuesta.png)
 
 ## 11. Restricciones del entorno y lo que no se implementó
 
